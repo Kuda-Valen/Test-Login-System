@@ -1,34 +1,59 @@
-import bcrypt
-from user_info import User
+import requests
 
+API_URL = "http://127.0.0.1:8000"
     
-def bcrypt_password(password):
-    password_bytes = password.encode('utf-8')
-    salt = bcrypt.gensalt()
-    hashed_password = bcrypt.hashpw(password_bytes, salt)
-    hashed_password_str = hashed_password.decode('utf-8')
-    return hashed_password_str
 
-def decrypt_password(password, hashed_password_str):
-    is_match = bcrypt.checkpw(
-        password.encode('utf-8'),
-        hashed_password_str.encode('utf-8')
-    )
-    return is_match
 
 def login():
-    email = input("Enter Email: ")
-    password = input("Enter Password: ")
+    print("\n-- Login Screen --\n")
+    email = input("Enter Email: ").strip()
+    password = input("Enter Password: ").strip()
+
+    payload = {
+        "email": email,
+        "password": password
+    }
+    try:
+        response = requests.post(f"{API_URL}/login/", json=payload)
+        if response.status_code == 200:
+            data = response.json()
+            print(f"\n{data['message']}")
+            print(f"Logged in as: {data['user']['name']} ({data['user']['email']})")
+        else:
+            error_detail = response.json().get("detail", "Login failed.")
+            print(f"\nError ({response.status_code}): {error_detail}")
+
+    except requests.exceptions.ConnectionError:
+        print("\nError: Could not connect to backend server. Make sure Uvicorn is running.")
 
 def signup():
     print("\n-- Sign Up Screen --\n")
-    name = input("Enter Name: ").strip()
+    first_name = input("Enter Name: ").strip()
     last_name = input("Enter Last Name: ").strip()
     email = input("Enter Email Address: ").strip()
     phone = input("Enter Phone: ").strip()
     password = input("Enter Password: ").strip()
-    hashed_password = bcrypt_password(password)
 
+    payload = {
+        "first_name": first_name,
+        "last_name": last_name,
+        "email": email,
+        "phone": phone,
+        "password": password
+    }
+
+    try:
+        response = requests.post(f"{API_URL}/signup/", json=payload)
+        if response.status_code == 200:
+            data = response.json()
+            print(f"\nAccount created successfully! Welcome, {data['first_name']} (User ID: {data['user_id']})")
+
+        else:
+            error_detail = response.json().get("detail", "Signup failed")
+            print(f"\nError ({response.status_code}): {error_detail}")
+
+    except requests.exceptions.ConnectionError:
+        print("\nError: Could not connect to backend server. Make sure Uvicorn is running.")
 
 def forgot_signin():
-    ...
+    print("\nForgot password feature comming soon...")
