@@ -4,6 +4,7 @@ from sqlalchemy.orm import declarative_base, sessionmaker, Session
 from pydantic import BaseModel
 import datetime
 import bcrypt
+import jwt
 
 DATABASE_URL = "postgresql://postgres:Valentine@localhost:5433/Test_login_system"
 
@@ -11,6 +12,9 @@ engine = create_engine(DATABASE_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
+SECRET_KEY = "Zolax-@3434552SuperSecretKey"
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
 class User(Base):
     __tablename__ = "users"
@@ -31,6 +35,13 @@ def hash_password(password: str) -> str:
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     return bcrypt.checkpw(plain_password.encode('utf-8'), hashed_password.encode('utf-8'))
 
+def create_access_token(data: dict, expires_delta: datetime.timedelta = None) -> str:
+    to_encode = data.copy()
+    expire = datetime.datetime.utcnow() + (expires_delta or datetime.timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
+    to_encode.update({"exp": expire})
+    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+    return encoded_jwt
+
 class UserCreate(BaseModel):
     first_name: str
     last_name: str
@@ -42,6 +53,13 @@ class UserLogin(BaseModel):
     email: str
     password: str
 
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str
+    user_id: int
+    email: str
+
+    
 class UserResponse(BaseModel):
     user_id: int
     first_name: str
@@ -83,20 +101,27 @@ def create_user(user: UserCreate, db: Session = Depends(get_db)):
     db.refresh(db_user)
     return db_user
 
-@app.post("/login/", response_model=UserResponse)
+@app.post("/login/", response_model=TokenResponse)
 def login_user(user_credentials: UserLogin, db: Session = Depends(get_db)):
     db_user = db.query(User).filter(User.email == user_credentials.email).first()
 
     if not db_user or not verify_password(user_credentials.password, db_user.password):
-        raise HTTPException(status_code=401, detail="Invalid email or password")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, 
+                            detail="Invalid email or password",
+                            headers={"WWW-Authenticate": "Bearer"},)
+    
+    # Generate JWT payload
+    token_data = {
+        "sub": str(db_user.user_id),
+        "email": db_user.email
+    }
+    access_token = create_access_token(data=token_data)
 
     return {
-        "message": "Login Successful!",
-        "user": {
-            "id": db_user.user_id,
-            "name": f"{db_user.first_name} {db_user.last_name}",
-            "email": db_user.email
-        }
+        "access_token": access_token,
+        "token_type": "bearer",
+        "user_id": db_user.user_id,
+        "email": db_user.email
     }
 @app.get("/users/", response_model=list[UserResponse])
 def read_users(db: Session = Depends(get_db)):

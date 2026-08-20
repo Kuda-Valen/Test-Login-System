@@ -17,8 +17,13 @@ def login():
         response = requests.post(f"{API_URL}/login/", json=payload)
         if response.status_code == 200:
             data = response.json()
-            print(f"\n{data['message']}")
-            print(f"Logged in as: {data['user']['name']} ({data['user']['email']})")
+            token = data['access_token']
+            print(f"\nLogin Successful!")
+            print(f"Logged in as: {data['email']} |User ID: ({data['user_id']})")
+            print(f"JWT Access Token: {token[:20]}...")
+
+            return token
+        
         else:
             error_detail = response.json().get("detail", "Login failed.")
             print(f"\nError ({response.status_code}): {error_detail}")
